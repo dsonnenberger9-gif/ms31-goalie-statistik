@@ -15,33 +15,28 @@ header,main{max-width:980px;margin:auto;padding:16px max(16px,env(safe-area-inse
 header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;padding-top:max(18px,env(safe-area-inset-top))}
 header .camera-link{margin-left:auto;display:inline-flex;align-items:center;min-height:44px;padding:7px 10px;border:1px solid #53718b;border-radius:9px;color:#e3f5ff;text-decoration:none;background:#24374a;font-weight:700}
 .camera-link:focus-visible{outline:3px solid #ffe394;outline-offset:3px}
-#next-shot{margin-top:-6px}
-#last-shot-tools:not([hidden]){display:grid;gap:6px;border:1px solid #3b5064;border-radius:10px;padding:8px}
-#last-shot-tools .flags button{font-size:.875rem}
-.shot-kind{display:block;font-size:.55em;font-weight:650}
-.shot-kind:empty{display:none}
 .brand{font-weight:950;font-style:italic;letter-spacing:-.08em;font-size:1.9rem;white-space:nowrap}.brand span{color:#ff7485}
 h1,h2,p{margin:0}h1{font-size:clamp(1.25rem,4vw,1.8rem)}h2{font-size:1.05rem}
-main{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;padding-top:0;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+main{display:grid;grid-template-columns:1.2fr 1fr;grid-template-areas:"capture stats" "video stats" "history history";align-items:start;gap:14px;padding-top:0;padding-bottom:max(20px,env(safe-area-inset-bottom))}
 section,details{min-width:0;overflow-wrap:anywhere;background:#192534;border:1px solid #3b5064;border-radius:16px;padding:14px}
-.capture{display:grid;gap:12px;align-content:start}.actions,.flags,.bottom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.capture{grid-area:capture;display:grid;gap:10px;align-content:start}.stats-area{grid-area:stats;display:grid;gap:12px}#history-panel{grid-area:history}.actions,.bottom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 button,input{font:inherit;color:inherit;background:#24374a;border:1px solid #53718b;border-radius:9px;min-height:44px;padding:8px 10px}
 button{font-weight:750;cursor:pointer;touch-action:manipulation}button:disabled{opacity:.42;cursor:default}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #ffe394;outline-offset:3px}
-.toggle[aria-pressed=true]{color:#ffe394;background:#3d3422;border-color:#ffe394}
-.actions button{min-height:clamp(80px,18vw,138px);font-size:clamp(1.2rem,4vw,2rem)}
-#save{background:#14513b;border-color:#74d7ad}#goal{background:#672b3c;border-color:#ff8c9d}#breakaway-goal{min-height:54px;background:#472b42;border-color:#db92ba}
+.actions button{min-height:clamp(64px,10vw,112px);font-size:clamp(1.15rem,3vw,1.8rem)}
+.actions .special-goal{min-height:54px;font-size:clamp(.9rem,3vw,1.15rem)}
+#save{background:#14513b;border-color:#74d7ad}#goal{background:#672b3c;border-color:#ff8c9d}#breakaway-goal{background:#472b42;border-color:#db92ba}#rebound-goal{background:#53391f;border-color:#e4b176}
 .message{min-height:1.5em;color:#d6e0ed}.muted{color:#b6c8db;font-size:.88rem}
 .rate{display:block;font-size:clamp(2.5rem,9vw,4.5rem);line-height:1.1;font-weight:900;letter-spacing:-.05em;color:#9be7ce;font-variant-numeric:tabular-nums}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}.stats div{padding:7px 3px;text-align:center;background:#101b28;border-radius:8px}
 .stats strong{display:block;font-size:1.35rem}.stats span{font-size:.77rem;color:#c1d0df}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.88rem}th,td{text-align:right;border-bottom:1px solid #3b5064;padding:7px 3px}th:first-child{text-align:left}
 details{grid-column:1/-1}summary{cursor:pointer;font-weight:700;min-height:34px}.history-item{padding:8px 0;border-top:1px solid #3b5064}.history-item p{margin:3px 0}
-.video-tools{border-top:1px solid #3b5064;padding-top:12px;display:grid;gap:8px;min-width:0}
+.video-tools{grid-area:video;display:grid;gap:8px;min-width:0}
 .video-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .clip-clock{font-variant-numeric:tabular-nums;color:#c1d0df;text-align:right}
 #mark-highlight{background:#ffdf8a;color:#261c09;border-color:#ffeec6;min-height:56px}
-#highlight-feedback:empty{display:none}
+#highlight-feedback:empty,#storage-status:empty{display:none}
 .markers{display:grid;gap:4px;padding-block:5px}
 .marker-list{margin:0;padding-left:1.55em;font-variant-numeric:tabular-nums}
 .markers[hidden]{display:none}
@@ -61,38 +56,56 @@ button[aria-busy=true]{opacity:.66}
 #share-status:empty{display:none}
 dialog{max-width:min(420px,calc(100% - 30px));border:1px solid #53718b;background:#192534;color:#fff;border-radius:14px;padding:16px}dialog::backdrop{background:#0009}
 dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input{width:100%}
-@media(max-width:650px){main{grid-template-columns:1fr}}
+@media(max-width:650px){
+  header,main{padding-inline:max(10px,env(safe-area-inset-left),env(safe-area-inset-right))}
+  header{gap:7px;flex-wrap:nowrap;padding-top:max(8px,env(safe-area-inset-top));padding-bottom:8px}
+  .brand{font-size:1.34rem}
+  h1{font-size:clamp(1rem,4.2vw,1.32rem)}
+  header .camera-link{padding-inline:7px;font-size:.78rem}
+  main{grid-template-columns:minmax(0,1fr);grid-template-areas:"quote" "capture" "video" "detail" "history";gap:8px}
+  section,details{padding:9px;border-radius:12px}
+  .stats-area{display:contents}
+  .stat-summary{grid-area:quote;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:center}
+  .stat-summary #quote{grid-column:1;grid-row:1;font-size:.76rem}
+  .stat-summary .rate{grid-column:1;grid-row:2;font-size:clamp(1.25rem,5.7vw,2rem)}
+  .stat-summary .stats{grid-column:2;grid-row:1 / 3;margin:0;gap:4px}
+  .stat-summary .stats strong{font-size:1.12rem}
+  .stat-summary .stats span{display:block;font-size:.66rem;line-height:1.12}
+  .stat-details{grid-area:detail}
+  .capture,.video-tools{gap:7px}
+  .actions,.bottom{gap:6px}
+  .actions button,.actions .special-goal{min-height:50px;padding-inline:5px}
+  .actions button{font-size:1rem}
+  .video-tools .bottom button{min-height:44px;font-size:.85rem;line-height:1.12;padding-inline:5px}
+  .capture h2,.video-heading h2{font-size:.96rem}
+  #feedback,.clip-hint,#storage-status{font-size:.77rem}
+  .stat-details table{font-size:.77rem;line-height:1.2}
+  .stat-details th,.stat-details td{padding:5px 3px;white-space:nowrap}
+}
 </style>
 </head>
 <body>
-<header><div class="brand" aria-hidden="true">MS<span>31</span></div><h1>Goalie-Statistik</h1><a class="camera-link" href="./kamera.html">iPhone-Kamera</a></header>
+<header><div class="brand" aria-hidden="true">MS<span>31</span></div><h1>Goalie-Statistik</h1><a class="camera-link" href="./kamera.html" aria-label="iPhone-Kamera">Kamera</a></header>
 <main>
 <section class="capture" aria-label="Schusserfassung">
   <h2 id="match-title">Laufendes Spiel</h2>
-  <div>
-    <button id="next-rebound" type="button" class="toggle" aria-pressed="false" aria-describedby="next-shot">Rebound</button>
-  </div>
-  <p id="next-shot" class="muted" role="status">Rebound für den nächsten Schuss vormerken.</p>
   <div class="actions">
-    <button id="save">✓ Gehalten<span id="save-kind" class="shot-kind" aria-hidden="true"></span></button>
-    <button id="goal">✕ Tor<span id="goal-kind" class="shot-kind" aria-hidden="true"></span></button>
+    <button id="save" type="button">✓ Gehalten</button>
+    <button id="goal" type="button">✕ Tor</button>
+    <button id="rebound-goal" class="special-goal" type="button">Rebound-Tor</button>
+    <button id="breakaway-goal" class="special-goal" type="button">Breakaway-Tor</button>
   </div>
-  <button id="breakaway-goal" type="button">Breakaway-Tor</button>
   <p id="feedback" class="message" role="status">Bereit</p>
-  <div id="last-shot-tools" role="group" aria-labelledby="last-shot-label" hidden>
-    <p id="last-shot-label" class="muted"></p>
-    <div class="flags">
-      <button id="last-rebound" type="button" class="toggle" aria-label="Rebound zum letzten Schuss" aria-pressed="false">Rebound zuordnen</button>
-    </div>
-  </div>
   <div class="bottom"><button id="undo">↶ Korrigieren</button><button id="new">Neues Spiel</button></div>
-  <div class="video-tools" aria-labelledby="video-title">
+  <p class="muted" id="storage-status" role="status"></p>
+</section>
+<section class="video-tools" aria-labelledby="video-title">
     <div class="video-heading"><h2 id="video-title">Video-Highlights</h2><span id="clip-clock" class="clip-clock"></span></div>
     <div class="bottom">
       <button id="clip-toggle" type="button">Clip-Zeit starten</button>
       <button id="mark-highlight" type="button" disabled>★ Highlight</button>
     </div>
-    <p class="muted">Clip-Zeit gleichzeitig mit der Aufnahme am iPhone starten.</p>
+    <p class="muted clip-hint">Clip-Zeit mit der Aufnahme starten.</p>
     <p id="highlight-feedback" class="message" role="status"></p>
     <button id="share-highlights" type="button" hidden>Zeitmarken teilen</button>
     <details id="marker-panel" hidden>
@@ -102,23 +115,24 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
         <button id="undo-highlight" type="button">Letztes Highlight korrigieren</button>
       </div>
     </details>
-  </div>
-  <p class="muted" id="storage-status" role="status"></p>
 </section>
-<section aria-labelledby="quote">
+<div class="stats-area">
+<section class="stat-summary" aria-labelledby="quote">
   <h2 id="quote">Fangquote</h2><strong id="rate" class="rate">–</strong>
   <div class="stats">
-    <div><strong id="shots">0</strong><span>Schüsse aufs Tor</span></div>
+    <div><strong id="shots">0</strong><span aria-label="Schüsse aufs Tor">Schüsse</span></div>
     <div><strong id="saves">0</strong><span>Gehalten</span></div>
     <div><strong id="goals">0</strong><span>Gegentore</span></div>
   </div>
+</section>
+<section class="stat-details" aria-label="Fangquote nach Schussart">
   <table><thead><tr><th scope="col">Schussart</th><th scope="col">Schüsse</th><th scope="col">Gehalten</th><th scope="col">Quote</th></tr></thead>
   <tbody id="breakdown"></tbody></table>
-  <p class="muted" style="margin-top:8px">Die Teilquoten zählen nur markierte Schüsse. Bei beiden Markierungen zählt der Schuss in beiden Teilquoten, insgesamt einmal.</p>
 </section>
+</div>
 <details id="history-panel"><summary>Gespeicherte Spiele</summary><div id="history"></div></details>
 </main>
-<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.9 <span id="offline-status" role="status"></span></footer>
+<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V2.0 <span id="offline-status" role="status"></span></footer>
 <dialog id="new-dialog" aria-labelledby="new-title">
   <form id="new-form">
     <h2 id="new-title">Neues Spiel</h2>
@@ -184,7 +198,6 @@ function refreshStorage() {
 }
 refreshStorage();
 const get = id => document.getElementById(id);
-let reboundPending = false;
 const percentageFormat = new Intl.NumberFormat('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
 const dateFormat = new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'});
 const clipTimeFormat = new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -365,7 +378,6 @@ async function withCurrentGame(change) {
   const apply = () => {
     refreshStorage();
     if (gameIdentity(state.current) !== gameAtTap) {
-      reboundPending = false;
       render();
       updateHistory();
       drawVideoTools();
@@ -385,29 +397,6 @@ async function withCurrentGame(change) {
     if (!called) apply();
     else throw error;
   }
-}
-function shotLabels(shot) {
-  return categories.slice(0,2).filter(([,filter]) => filter(shot)).map(([label]) => label);
-}
-function drawRebound() {
-  get('next-rebound').setAttribute('aria-pressed',String(reboundPending));
-  get('next-shot').textContent = reboundPending
-    ? 'Nächster Schuss: Rebound'
-    : 'Rebound für den nächsten Schuss vormerken.';
-  const tagText = reboundPending ? 'Rebound' : '';
-  get('save-kind').textContent = tagText;
-  get('goal-kind').textContent = tagText;
-}
-function drawLastShot() {
-  const shot = state.current.shots.at(-1);
-  get('last-shot-tools').hidden = !shot;
-  if (!shot) return;
-  const labels = shotLabels(shot);
-  get('last-shot-label').textContent = 'Letzter Schuss · ' + (shot.saved ? 'gehalten' : 'Tor') +
-    (labels.length ? ' · ' + labels.join(' + ') : ' · Schussart antippen');
-  const button = get('last-rebound');
-  button.setAttribute('aria-pressed',String(shot.rebound));
-  button.textContent = shot.rebound ? '✓ Rebound' : 'Rebound zuordnen';
 }
 function drawHistory() {
   const history = get('history');
@@ -452,7 +441,7 @@ function render() {
   get('rate').textContent = percentage(t.saves,t.shots);
   for (const field of ['shots','saves','goals']) get(field).textContent = t[field];
   get('undo').disabled = t.shots === 0;
-  get('storage-status').textContent = storageWarning || (stored ? 'Auf diesem Gerät gespeichert' : '');
+  get('storage-status').textContent = storageWarning;
   const breakdown = categories.map(([label,filter]) => {
     const row = document.createElement('tr');
     const t = totals(game.shots.filter(filter));
@@ -465,55 +454,25 @@ function render() {
     return row;
   });
   get('breakdown').replaceChildren(...breakdown);
-  drawRebound();
-  drawLastShot();
 }
-function record(saved,breakaway = false) {
-  const shot = {id:globalThis.crypto?.randomUUID?.(),saved,rebound:reboundPending,breakaway};
-  const labels = shotLabels(shot);
-  reboundPending = false;
-  drawRebound();
+function record(saved,category) {
+  const shot = {saved,rebound:category === 'rebound',breakaway:category === 'breakaway'};
   return withCurrentGame(() => {
     state.current.shots.push(shot);
     persist();
     render();
     updateHistory();
-    get('feedback').textContent = breakaway
-      ? 'Breakaway-Tor' + (shot.rebound ? ' · Rebound' : '')
-      : (saved ? 'Gehalten' : 'Gegentor') + (labels.length ? ' · ' + labels.join(' · ') : '');
+    get('feedback').textContent = shot.rebound ? 'Rebound-Tor' :
+      shot.breakaway ? 'Breakaway-Tor' : saved ? 'Gehalten' : 'Gegentor';
   });
 }
-get('next-rebound').onclick = () => {
-  reboundPending = !reboundPending;
-  drawRebound();
-};
-get('last-rebound').onclick = () => {
-  const original = state.current.shots.at(-1);
-  if (!original) return;
-  const shotCount = state.current.shots.length;
-  const intended = !original.rebound;
-  return withCurrentGame(() => {
-    const latest = state.current.shots.at(-1);
-    if (!latest || state.current.shots.length !== shotCount ||
-      (original.id ? latest.id !== original.id : latest.saved !== original.saved)) {
-      render();
-      get('feedback').textContent = 'Letzter Schuss wurde geändert. Prüfe die Zuordnung.';
-      return;
-    }
-    latest.rebound = intended;
-    persist();
-    render();
-    updateHistory();
-    get('feedback').textContent = intended ? 'Rebound zugeordnet' : 'Rebound entfernt';
-  });
-};
 get('save').onclick = () => record(true);
 get('goal').onclick = () => record(false);
-get('breakaway-goal').onclick = () => record(false,true);
+get('rebound-goal').onclick = () => record(false,'rebound');
+get('breakaway-goal').onclick = () => record(false,'breakaway');
 get('undo').onclick = () => withCurrentGame(() => {
   const shot = state.current.shots.pop();
   if (!shot) return;
-  reboundPending = shot.rebound;
   persist();
   render();
   get('feedback').textContent = 'Letzter Schuss rückgängig gemacht';
@@ -594,7 +553,6 @@ get('new-form').onsubmit = event => {
     if (clip) stopClip(clip,Date.now());
     if (state.current.shots.length || clipsOf(state.current).some(video => video.marks.length)) state.history.push(state.current);
     state.current = makeGame(name);
-    reboundPending = false;
     persist();
     render();
     updateHistory();
@@ -609,7 +567,6 @@ window.addEventListener('storage',event => {
   const previous = gameIdentity(state.current);
   refreshStorage();
   if (gameIdentity(state.current) !== previous) {
-    reboundPending = false;
     if (dialog.open) dialog.close();
     get('feedback').textContent = 'Spiel in einem anderen Fenster gewechselt';
     get('highlight-feedback').textContent = '';
