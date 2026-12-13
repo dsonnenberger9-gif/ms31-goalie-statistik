@@ -1,6 +1,6 @@
 const prefix = 'ms31-goalie-statistik:';
-const cacheName = prefix + '1.5';
-const assets = ['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const cacheName = prefix + '1.6';
+const assets = ['./','./index.html','./kamera.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const offlinePaths = new Set(assets.map(path => new URL(path,self.registration.scope).pathname));
 
 self.addEventListener('install', event => {
@@ -20,7 +20,6 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
   if (!offlinePaths.has(new URL(request.url).pathname)) return;
   event.respondWith(caches.open(cacheName).then(async cache => {
-    const key = request.mode === 'navigate' ? './' : request;
-    return (await cache.match(key,{ignoreSearch:true})) || fetch(request);
+    return (await cache.match(request,{ignoreSearch:true})) || fetch(request);
   }));
 });

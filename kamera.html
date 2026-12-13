@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101821">
+<title>MS31 iPhone-Kamera</title>
+<style>
+:root{color-scheme:dark;background:#101821;color:#f5f8fc;font:16px/1.45 system-ui,sans-serif}
+body{margin:0;background:radial-gradient(ellipse at top,#22374c,transparent 35rem);min-height:100vh}
+main{width:min(100%,36rem);box-sizing:border-box;margin:auto;padding:max(20px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right),env(safe-area-inset-left)) max(20px,env(safe-area-inset-bottom))}
+h1{font-size:clamp(1.6rem,6vw,2.4rem);margin:.65rem 0}p{color:#c3d4e5}a{color:#b4e8ff}
+button,a.save{box-sizing:border-box;border:1px solid #6893aa;border-radius:10px;background:#243b4e;color:inherit;min-height:48px;padding:9px 14px;font:inherit;font-weight:750;cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:3px solid #ffe394;outline-offset:3px}
+#open-camera{background:#14513b;border-color:#74d7ad;min-height:64px;width:100%;font-size:1.2rem}
+#video-tools:not([hidden]){display:grid;gap:10px;margin-top:18px;padding:14px;background:#192534;border:1px solid #3b5064;border-radius:14px}
+video{width:100%;max-height:42vh}a.save{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#camera-status:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<a href="./">← Goalie-Statistik</a>
+<h1>iPhone-Kamera</h1>
+<p>Öffne diese Seite auf dem iPhone, mit dem du filmst. Das iPad kann währenddessen die Highlights markieren.</p>
+<button id="open-camera" type="button">Kamera öffnen</button>
+<input id="capture" type="file" accept="video/*" capture="environment" hidden>
+<section id="video-tools" aria-label="Aufgenommenes Video" hidden>
+  <video id="preview" controls playsinline preload="metadata"></video>
+  <button id="share-video" type="button" hidden>Video teilen oder sichern</button>
+  <a id="download-video" class="save">Videodatei sichern</a>
+  <p>Sichere den Clip, bevor du diese Seite verlässt oder einen neuen Clip öffnest.</p>
+</section>
+<p id="camera-status" role="status"></p>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const input = byId('capture');
+const share = byId('share-video');
+const videoStatus = byId('camera-status');
+let clip = null;
+let clipUrl = '';
+
+byId('open-camera').onclick = () => input.click();
+input.onchange = () => {
+  const picked = input.files[0];
+  if (!picked) return;
+  if (clipUrl) URL.revokeObjectURL(clipUrl);
+  clip = picked;
+  clipUrl = URL.createObjectURL(clip);
+  const preview = byId('preview');
+  preview.src = clipUrl;
+  const download = byId('download-video');
+  download.href = clipUrl;
+  download.download = clip.name || 'MS31-Video.mov';
+  share.hidden = typeof navigator.share !== 'function' || navigator.canShare?.({files:[clip]}) !== true;
+  byId('video-tools').hidden = false;
+  videoStatus.textContent = 'Clip bereit – jetzt sichern.';
+  input.value = '';
+};
+share.onclick = async () => {
+  if (!clip || share.disabled) return;
+  share.disabled = true;
+  try {
+    await navigator.share({files:[clip]});
+    videoStatus.textContent = 'Clip an das Teilen-Menü übergeben.';
+  } catch (error) {
+    if (error?.name !== 'AbortError') videoStatus.textContent = 'Nutze „Videodatei sichern“, um den Clip zu behalten.';
+  } finally { share.disabled = false; }
+};
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(() => {});
+}
+</script>
+</body>
+</html>

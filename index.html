@@ -12,7 +12,10 @@
 :root{color-scheme:dark;font:16px/1.45 system-ui,sans-serif;background:#101821;color:#f5f8fc}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 0,#22374c,transparent 36rem);min-height:100vh}
 header,main{max-width:980px;margin:auto;padding:16px max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
-header{display:flex;align-items:center;gap:14px;padding-top:max(18px,env(safe-area-inset-top))}
+header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;padding-top:max(18px,env(safe-area-inset-top))}
+header .camera-link{margin-left:auto;display:inline-flex;align-items:center;min-height:44px;padding:7px 10px;border:1px solid #53718b;border-radius:9px;color:#e3f5ff;text-decoration:none;background:#24374a;font-weight:700}
+.camera-link:focus-visible{outline:3px solid #ffe394;outline-offset:3px}
+#next-shot{margin-top:-6px}
 .brand{font-weight:950;font-style:italic;letter-spacing:-.08em;font-size:1.9rem;white-space:nowrap}.brand span{color:#ff7485}
 h1,h2,p{margin:0}h1{font-size:clamp(1.25rem,4vw,1.8rem)}h2{font-size:1.05rem}
 main{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;padding-top:0;padding-bottom:max(20px,env(safe-area-inset-bottom))}
@@ -58,14 +61,15 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 </style>
 </head>
 <body>
-<header><div class="brand" aria-hidden="true">MS<span>31</span></div><h1>Goalie-Statistik</h1></header>
+<header><div class="brand" aria-hidden="true">MS<span>31</span></div><h1>Goalie-Statistik</h1><a class="camera-link" href="./kamera.html">iPhone-Kamera</a></header>
 <main>
 <section class="capture" aria-label="Schusserfassung">
   <h2 id="match-title">Laufendes Spiel</h2>
-  <div class="flags" aria-label="Schussart für den nächsten Schuss">
+  <div class="flags" role="group" aria-label="Schussart für den nächsten Schuss" aria-describedby="next-shot">
     <button class="toggle" data-flag="rebound" aria-pressed="false">Rebound</button>
     <button class="toggle" data-flag="breakaway" aria-pressed="false">Breakaway</button>
   </div>
+  <p id="next-shot" class="muted" role="status">Für den nächsten Schuss optional Rebound oder Breakaway wählen.</p>
   <div class="actions">
     <button id="save">✓ Gehalten</button><button id="goal">✕ Tor</button>
   </div>
@@ -99,11 +103,11 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
   </div>
   <table><thead><tr><th scope="col">Schussart</th><th scope="col">Schüsse</th><th scope="col">Gehalten</th><th scope="col">Quote</th></tr></thead>
   <tbody id="breakdown"></tbody></table>
-  <p class="muted" style="margin-top:8px">Rebound und Breakaway können für denselben Schuss zählen.</p>
+  <p class="muted" style="margin-top:8px">Die Teilquoten zählen nur markierte Schüsse. Bei beiden Markierungen zählt der Schuss in beiden Teilquoten, insgesamt einmal.</p>
 </section>
 <details id="history-panel"><summary>Gespeicherte Spiele</summary><div id="history"></div></details>
 </main>
-<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.5 <span id="offline-status" role="status"></span></footer>
+<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.6 <span id="offline-status" role="status"></span></footer>
 <dialog id="new-dialog" aria-labelledby="new-title">
   <form id="new-form">
     <h2 id="new-title">Neues Spiel</h2>
@@ -371,8 +375,15 @@ async function withCurrentGame(change) {
     else throw error;
   }
 }
+function shotLabels(shot) {
+  return categories.slice(0,2).filter(([,filter]) => filter(shot)).map(([label]) => label);
+}
 function drawFlags() {
   document.querySelectorAll('[data-flag]').forEach(button => button.setAttribute('aria-pressed',String(flags[button.dataset.flag])));
+  const selected = shotLabels(flags);
+  get('next-shot').textContent = selected.length
+    ? 'Nächster Schuss: ' + selected.join(' + ') + ' · Jetzt Gehalten oder Tor tippen.'
+    : 'Für den nächsten Schuss optional Rebound oder Breakaway wählen.';
 }
 function drawHistory() {
   const history = get('history');
@@ -393,7 +404,7 @@ function drawHistory() {
     split.className = 'muted';
     split.textContent = categories.slice(0,2).map(([label,filter]) => {
       const t = totals(game.shots.filter(filter));
-      return label + ' ' + t.saves + '/' + t.shots;
+      return label + ' ' + t.saves + '/' + t.shots + ' gehalten (' + percentage(t.saves,t.shots) + ')';
     }).join(' · ');
     const markers = document.createElement('div');
     markers.className = 'markers';
@@ -435,7 +446,7 @@ function render() {
 function resetFlags() { flags.rebound = flags.breakaway = false; }
 function record(saved) {
   const shot = {saved,...flags};
-  const labels = categories.slice(0,2).filter(([,filter]) => filter(shot)).map(([label]) => label);
+  const labels = shotLabels(shot);
   resetFlags();
   drawFlags();
   return withCurrentGame(() => {
