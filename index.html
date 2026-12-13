@@ -30,6 +30,15 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .stats strong{display:block;font-size:1.35rem}.stats span{font-size:.77rem;color:#c1d0df}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.88rem}th,td{text-align:right;border-bottom:1px solid #3b5064;padding:7px 3px}th:first-child{text-align:left}
 details{grid-column:1/-1}summary{cursor:pointer;font-weight:700;min-height:34px}.history-item{padding:8px 0;border-top:1px solid #3b5064}.history-item p{margin:3px 0}
+.video-tools{border-top:1px solid #3b5064;padding-top:12px;display:grid;gap:8px;min-width:0}
+.video-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.clip-clock{font-variant-numeric:tabular-nums;color:#c1d0df;text-align:right}
+#mark-highlight{background:#ffdf8a;color:#261c09;border-color:#ffeec6;min-height:56px}
+#highlight-feedback:empty{display:none}
+.markers{display:grid;gap:4px;padding-block:5px}
+.marker-list{margin:0;padding-left:1.55em;font-variant-numeric:tabular-nums}
+.markers[hidden]{display:none}
+.markers h3{margin:2px 0;font-size:.95rem}
 dialog{max-width:min(420px,calc(100% - 30px));border:1px solid #53718b;background:#192534;color:#fff;border-radius:14px;padding:16px}dialog::backdrop{background:#0009}
 dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input{width:100%}
 @media(max-width:650px){main{grid-template-columns:1fr}}
@@ -49,6 +58,16 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
   </div>
   <p id="feedback" class="message" role="status">Bereit</p>
   <div class="bottom"><button id="undo">↶ Korrigieren</button><button id="new">Neues Spiel</button></div>
+  <div class="video-tools" aria-labelledby="video-title">
+    <div class="video-heading"><h2 id="video-title">Video-Highlights</h2><span id="clip-clock" class="clip-clock"></span></div>
+    <div class="bottom">
+      <button id="clip-toggle" type="button">Clip-Zeit starten</button>
+      <button id="mark-highlight" type="button" disabled>★ Highlight</button>
+    </div>
+    <p class="muted">Clip-Zeit gleichzeitig mit der Aufnahme am iPhone starten.</p>
+    <p id="highlight-feedback" class="message" role="status"></p>
+    <div id="current-markers" class="markers" hidden></div>
+  </div>
   <p class="muted" id="storage-status" role="status"></p>
 </section>
 <section aria-labelledby="quote">
@@ -64,7 +83,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 </section>
 <details id="history-panel"><summary>Gespeicherte Spiele</summary><div id="history"></div></details>
 </main>
-<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.1 <span id="offline-status" role="status"></span></footer>
+<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.2 <span id="offline-status" role="status"></span></footer>
 <dialog id="new-dialog" aria-labelledby="new-title">
   <form id="new-form">
     <h2 id="new-title">Neues Spiel</h2>
@@ -76,7 +95,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 <script>
 'use strict';
 const key = 'ms31-goalie-statistik-v1';
-const makeGame = (name = '',id = globalThis.crypto?.randomUUID?.()) => ({id,name,startedAt:new Date().toISOString(),shots:[]});
+const makeGame = (name = '',id = globalThis.crypto?.randomUUID?.()) => ({id,name,startedAt:new Date().toISOString(),shots:[],clips:[]});
 const emptyState = () => ({current:makeGame('','initial'),history:[]});
 const gameIdentity = game => game.id ?? game.startedAt;
 let state = emptyState();
@@ -96,7 +115,11 @@ function validGame(game) {
   return typeof game?.name === 'string' && typeof game.startedAt === 'string' &&
     Number.isFinite(Date.parse(game.startedAt)) && Array.isArray(game.shots) &&
     game.shots.every(shot => typeof shot?.saved === 'boolean' &&
-      typeof shot.rebound === 'boolean' && typeof shot.breakaway === 'boolean');
+      typeof shot.rebound === 'boolean' && typeof shot.breakaway === 'boolean') &&
+    (game.clips === undefined || (Array.isArray(game.clips) && game.clips.every(clip =>
+      Number.isFinite(clip?.startedAt) && (clip.endedAt === null || Number.isFinite(clip.endedAt)) &&
+      Array.isArray(clip.marks) && clip.marks.every(mark => Number.isSafeInteger(mark) && mark >= 0)
+    )));
 }
 function refreshStorage() {
   if (dirty) return;
@@ -117,6 +140,53 @@ const get = id => document.getElementById(id);
 const flags = {rebound:false,breakaway:false};
 const percentageFormat = new Intl.NumberFormat('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
 const dateFormat = new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'});
+const clipTimeFormat = new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const clipsOf = game => game.clips ?? [];
+function activeClip() {
+  const clip = clipsOf(state.current).at(-1);
+  return clip?.endedAt === null ? clip : null;
+}
+function timestamp(seconds) {
+  const totalMinutes = Math.floor(seconds / 60);
+  const two = number => String(number).padStart(2,'0');
+  if (totalMinutes >= 60) return Math.floor(totalMinutes / 60) + ':' + two(totalMinutes % 60) + ':' + two(seconds % 60);
+  return two(totalMinutes) + ':' + two(seconds % 60);
+}
+const elapsedSeconds = (clip,now) => Math.max(0,Math.floor((now - clip.startedAt) / 1000));
+function drawClipClock() {
+  const clip = activeClip();
+  const clock = get('clip-clock');
+  if (clip) clock.textContent = 'Clip ' + clipsOf(state.current).length + ' · ' + timestamp(elapsedSeconds(clip,Date.now()));
+  else clock.textContent = '';
+}
+function drawMarkers(target,game) {
+  const fragment = document.createDocumentFragment();
+  clipsOf(game).forEach((clip,index) => {
+    if (!clip.marks.length) return;
+    const title = document.createElement('h3');
+    title.textContent = 'Clip ' + (index + 1) + ' · Start ' + clipTimeFormat.format(clip.startedAt);
+    const list = document.createElement('ol');
+    list.className = 'marker-list';
+    for (const mark of clip.marks) {
+      const row = document.createElement('li');
+      row.textContent = timestamp(mark);
+      list.append(row);
+    }
+    fragment.append(title,list);
+  });
+  target.hidden = !fragment.childNodes.length;
+  target.replaceChildren(fragment);
+}
+function drawVideoTools() {
+  const clip = activeClip();
+  get('clip-toggle').textContent = clip ? 'Clip-Zeit stoppen' : 'Clip-Zeit starten';
+  get('mark-highlight').disabled = !clip;
+  drawClipClock();
+  drawMarkers(get('current-markers'),state.current);
+}
+function stopClip(clip,now) {
+  clip.endedAt = Math.max(clip.startedAt,now);
+}
 const categories = [
   ['Rebound', shot => shot.rebound],
   ['Breakaway', shot => shot.breakaway],
@@ -153,6 +223,7 @@ async function withCurrentGame(change) {
       resetFlags();
       render();
       updateHistory();
+      drawVideoTools();
       get('feedback').textContent = 'Das Spiel wurde in einem anderen Fenster gewechselt.';
       return;
     }
@@ -194,7 +265,10 @@ function drawHistory() {
       const t = totals(game.shots.filter(filter));
       return label + ' ' + t.saves + '/' + t.shots;
     }).join(' · ');
-    row.append(title,line,split);
+    const markers = document.createElement('div');
+    markers.className = 'markers';
+    drawMarkers(markers,game);
+    row.append(title,line,split,markers);
     history.append(row);
   }
 }
@@ -252,6 +326,43 @@ get('undo').onclick = () => withCurrentGame(() => {
   get('feedback').textContent = 'Letzter Schuss rückgängig gemacht';
   updateHistory();
 });
+get('clip-toggle').onclick = () => {
+  const tappedAt = Date.now();
+  const shownClip = activeClip();
+  return withCurrentGame(() => {
+    const clip = activeClip();
+    if (clip?.startedAt !== shownClip?.startedAt) {
+      drawVideoTools();
+      get('highlight-feedback').textContent = 'Clip-Zeit wurde in einem anderen Fenster geändert.';
+      return;
+    }
+    if (clip) stopClip(clip,tappedAt);
+    else (state.current.clips ??= []).push({startedAt:tappedAt,endedAt:null,marks:[]});
+    persist();
+    render();
+    drawVideoTools();
+    get('highlight-feedback').textContent = clip ? 'Clip-Zeit gestoppt' : 'Clip-Zeit läuft';
+  });
+};
+get('mark-highlight').onclick = () => {
+  const tappedAt = Date.now();
+  const shownClip = activeClip();
+  if (!shownClip) return;
+  return withCurrentGame(() => {
+    const clip = activeClip();
+    if (clip?.startedAt !== shownClip.startedAt) {
+      drawVideoTools();
+      get('highlight-feedback').textContent = 'Clip-Zeit wurde in einem anderen Fenster geändert.';
+      return;
+    }
+    const seconds = elapsedSeconds(clip,tappedAt);
+    clip.marks.push(seconds);
+    persist();
+    render();
+    drawVideoTools();
+    get('highlight-feedback').textContent = 'Highlight markiert · ' + timestamp(seconds);
+  });
+};
 const dialog = get('new-dialog');
 get('new').onclick = () => { get('game-name').value = ''; dialog.showModal(); };
 get('cancel').onclick = () => dialog.close();
@@ -260,13 +371,17 @@ get('new-form').onsubmit = event => {
   const name = get('game-name').value.trim();
   dialog.close();
   return withCurrentGame(() => {
-    if (state.current.shots.length) state.history.push(state.current);
+    const clip = activeClip();
+    if (clip) stopClip(clip,Date.now());
+    if (state.current.shots.length || clipsOf(state.current).some(video => video.marks.length)) state.history.push(state.current);
     state.current = makeGame(name);
     resetFlags();
     persist();
     render();
     updateHistory();
     get('feedback').textContent = 'Neues Spiel bereit';
+    get('highlight-feedback').textContent = '';
+    drawVideoTools();
   });
 };
 get('history-panel').addEventListener('toggle',updateHistory);
@@ -278,11 +393,15 @@ window.addEventListener('storage',event => {
     resetFlags();
     if (dialog.open) dialog.close();
     get('feedback').textContent = 'Spiel in einem anderen Fenster gewechselt';
+    get('highlight-feedback').textContent = '';
   }
   render();
+  drawVideoTools();
   updateHistory();
 });
 render();
+drawVideoTools();
+setInterval(() => { if (!document.hidden && activeClip()) drawClipClock(); },250);
 
 if (location.protocol !== 'file:' && 'serviceWorker' in navigator) {
   const workers = navigator.serviceWorker;
