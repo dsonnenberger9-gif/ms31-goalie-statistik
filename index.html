@@ -44,6 +44,9 @@ details{grid-column:1/-1}summary{cursor:pointer;font-weight:700;min-height:34px}
 #marker-panel summary{min-height:44px;padding-block:10px}
 #marker-panel .markers{max-height:14rem;overflow:auto;overscroll-behavior:contain}
 #marker-panel .share-actions{margin-top:8px}
+#share-highlights{background:#234454;border-color:#76adc4;min-height:48px}
+button[aria-busy=true]{opacity:.66}
+#share-highlights[hidden],#share-as-text[hidden]{display:none}
 .share-actions{display:flex;flex-wrap:wrap;gap:8px}
 #share-text{width:100%;min-height:10rem;padding:8px;resize:vertical;font:inherit;color:inherit;background:#101b28;border:1px solid #53718b;border-radius:8px}
 #share-dialog form{margin-top:12px}
@@ -76,11 +79,11 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
     </div>
     <p class="muted">Clip-Zeit gleichzeitig mit der Aufnahme am iPhone starten.</p>
     <p id="highlight-feedback" class="message" role="status"></p>
+    <button id="share-highlights" type="button" hidden>Zeitmarken teilen</button>
     <details id="marker-panel" hidden>
       <summary id="marker-summary">Zeitmarken</summary>
       <div id="current-markers" class="markers"></div>
       <div class="share-actions">
-        <button id="share-highlights" type="button">Zeitmarken teilen</button>
         <button id="undo-highlight" type="button">Letztes Highlight korrigieren</button>
       </div>
     </details>
@@ -100,7 +103,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 </section>
 <details id="history-panel"><summary>Gespeicherte Spiele</summary><div id="history"></div></details>
 </main>
-<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.4 <span id="offline-status" role="status"></span></footer>
+<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.5 <span id="offline-status" role="status"></span></footer>
 <dialog id="new-dialog" aria-labelledby="new-title">
   <form id="new-form">
     <h2 id="new-title">Neues Spiel</h2>
@@ -111,9 +114,10 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 </dialog>
 <dialog id="share-dialog" aria-labelledby="share-title">
   <h2 id="share-title">Highlight-Zeitmarken</h2>
-  <p class="muted">Kopiere die Liste oder sichere sie als Textdatei.</p>
+  <p class="muted">Teile die Liste als Text, kopiere sie oder sichere eine Textdatei.</p>
   <textarea id="share-text" aria-label="Zeitmarken-Liste" readonly></textarea>
   <div class="share-actions">
+    <button id="share-as-text" type="button" hidden>Als Text teilen</button>
     <button id="copy-highlights" type="button">Text kopieren</button>
     <button id="download-highlights" type="button">Datei sichern</button>
   </div>
@@ -184,7 +188,15 @@ function timestamp(seconds) {
 }
 const elapsedSeconds = (clip,now) => Math.max(0,Math.floor((now - clip.startedAt) / 1000));
 const highlightTitle = 'MS31 Highlight-Zeitmarken';
-const highlightFilename = 'MS31-Highlights.txt';
+let sharing = false;
+let shareFilename = '';
+function highlightFilename(game) {
+  const started = clipsOf(game).find(clip => clip.marks.length)?.startedAt ?? Date.parse(game.startedAt);
+  const local = new Date(started);
+  const two = number => String(number).padStart(2,'0');
+  return 'MS31-Highlights-' + local.getFullYear() + '-' + two(local.getMonth() + 1) + '-' +
+    two(local.getDate()) + '-' + two(local.getHours()) + two(local.getMinutes()) + two(local.getSeconds()) + '.txt';
+}
 
 function formatHighlights(game) {
   const identity = game.name || 'Spiel vom ' + dateFormat.format(new Date(game.startedAt));
@@ -194,23 +206,55 @@ function formatHighlights(game) {
     : []);
   return [highlightTitle,identity,...blocks].join('\n\n') + '\n';
 }
-async function shareHighlights(game) {
-  const text = formatHighlights(game);
-  if (typeof navigator.share === 'function') {
-    try {
-      const file = new File([text],highlightFilename,{type:'text/plain'});
-      const files = [file];
-      await navigator.share(navigator.canShare?.({files}) ? {title:highlightTitle,files} : {title:highlightTitle,text});
-      return;
-    } catch (error) {
-      if (error.name === 'AbortError') return;
-    }
-  }
+function showShareOptions(text,filename,retryText) {
+  shareFilename = filename;
   get('share-text').value = text;
   get('share-status').textContent = '';
-  get('share-dialog').showModal();
+  get('share-as-text').hidden = !retryText;
+  const dialog = get('share-dialog');
+  if (!dialog.open) dialog.showModal();
 }
-get('share-highlights').onclick = () => shareHighlights(state.current);
+async function shareHighlights(game,button) {
+  if (sharing || !markerCount(game)) return;
+  const text = formatHighlights(game);
+  const filename = highlightFilename(game);
+  if (typeof navigator.share !== 'function') {
+    showShareOptions(text,filename,false);
+    return;
+  }
+
+  sharing = true;
+  button.setAttribute('aria-busy','true');
+  let fileMode = false;
+  try {
+    const files = [new File([text],filename,{type:'text/plain'})];
+    fileMode = navigator.canShare?.({files}) === true;
+    await navigator.share(fileMode ? {title:highlightTitle,files} : {title:highlightTitle,text});
+  } catch (error) {
+    if (error?.name !== 'AbortError') showShareOptions(text,filename,fileMode);
+  } finally {
+    button.removeAttribute('aria-busy');
+    sharing = false;
+  }
+}
+get('share-highlights').onclick = event => shareHighlights(state.current,event.currentTarget);
+get('share-as-text').onclick = async () => {
+  if (sharing) return;
+  const button = get('share-as-text');
+  sharing = true;
+  button.setAttribute('aria-busy','true');
+  try {
+    await navigator.share({title:highlightTitle,text:get('share-text').value});
+    get('share-dialog').close();
+  } catch (error) {
+    if (error?.name !== 'AbortError') {
+      get('share-status').textContent = 'Teilen nicht verfügbar. Du kannst den Text kopieren oder die Datei sichern.';
+    }
+  } finally {
+    button.removeAttribute('aria-busy');
+    sharing = false;
+  }
+};
 get('copy-highlights').onclick = async () => {
   const field = get('share-text');
   try {
@@ -226,7 +270,7 @@ get('download-highlights').onclick = () => {
   const url = URL.createObjectURL(new Blob([get('share-text').value],{type:'text/plain'}));
   const link = document.createElement('a');
   link.href = url;
-  link.download = highlightFilename;
+  link.download = shareFilename;
   document.body.append(link);
   link.click();
   link.remove();
@@ -263,6 +307,7 @@ function drawVideoTools() {
   get('mark-highlight').disabled = !clip;
   drawClipClock();
   const count = markerCount(state.current);
+  get('share-highlights').hidden = count === 0;
   const markerPanel = get('marker-panel');
   markerPanel.hidden = count === 0;
   if (!count) markerPanel.open = false;
@@ -358,7 +403,7 @@ function drawHistory() {
       const share = document.createElement('button');
       share.type = 'button';
       share.textContent = 'Zeitmarken teilen';
-      share.onclick = () => shareHighlights(game);
+      share.onclick = () => shareHighlights(game,share);
       row.append(share);
     }
     history.append(row);
