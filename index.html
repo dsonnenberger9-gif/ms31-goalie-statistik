@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101821">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>MS31 Goalie-Statistik</title>
+<style>
+:root{color-scheme:dark;font:16px/1.45 system-ui,sans-serif;background:#101821;color:#f5f8fc}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 0,#22374c,transparent 36rem);min-height:100vh}
+header,main{max-width:980px;margin:auto;padding:16px max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
+header{display:flex;align-items:center;gap:14px;padding-top:max(18px,env(safe-area-inset-top))}
+.brand{font-weight:950;font-style:italic;letter-spacing:-.08em;font-size:1.9rem;white-space:nowrap}.brand span{color:#ff7485}
+h1,h2,p{margin:0}h1{font-size:clamp(1.25rem,4vw,1.8rem)}h2{font-size:1.05rem}
+main{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;padding-top:0;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+section,details{min-width:0;background:#192534;border:1px solid #3b5064;border-radius:16px;padding:14px}
+.capture{display:grid;gap:12px;align-content:start}.actions,.flags,.bottom{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button,input{font:inherit;color:inherit;background:#24374a;border:1px solid #53718b;border-radius:9px;min-height:44px;padding:8px 10px}
+button{font-weight:750;cursor:pointer;touch-action:manipulation}button:disabled{opacity:.42;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #ffe394;outline-offset:3px}
+.toggle[aria-pressed=true]{color:#ffe394;background:#3d3422;border-color:#ffe394}
+.actions button{min-height:clamp(80px,18vw,138px);font-size:clamp(1.2rem,4vw,2rem)}
+#save{background:#14513b;border-color:#74d7ad}#goal{background:#672b3c;border-color:#ff8c9d}
+.message{min-height:1.5em;color:#d6e0ed}.muted{color:#b6c8db;font-size:.88rem}
+.rate{display:block;font-size:clamp(2.5rem,9vw,4.5rem);line-height:1.1;font-weight:900;letter-spacing:-.05em;color:#9be7ce;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}.stats div{padding:7px 3px;text-align:center;background:#101b28;border-radius:8px}
+.stats strong{display:block;font-size:1.35rem}.stats span{font-size:.77rem;color:#c1d0df}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.88rem}th,td{text-align:right;border-bottom:1px solid #3b5064;padding:7px 3px}th:first-child{text-align:left}
+details{grid-column:1/-1}summary{cursor:pointer;font-weight:700;min-height:34px}.history-item{padding:8px 0;border-top:1px solid #3b5064}.history-item p{margin:3px 0}
+dialog{max-width:min(420px,calc(100% - 30px));border:1px solid #53718b;background:#192534;color:#fff;border-radius:14px;padding:16px}dialog::backdrop{background:#0009}
+dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input{width:100%}
+@media(max-width:650px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="brand" aria-hidden="true">MS<span>31</span></div><h1>Goalie-Statistik</h1></header>
+<main>
+<section class="capture" aria-label="Schusserfassung">
+  <h2 id="match-title">Laufendes Spiel</h2>
+  <div class="flags" aria-label="Schussart für den nächsten Schuss">
+    <button class="toggle" data-flag="rebound" aria-pressed="false">Rebound</button>
+    <button class="toggle" data-flag="breakaway" aria-pressed="false">Breakaway</button>
+  </div>
+  <div class="actions">
+    <button id="save">✓ Gehalten</button><button id="goal">✕ Tor</button>
+  </div>
+  <p id="feedback" class="message" role="status">Bereit</p>
+  <div class="bottom"><button id="undo">↶ Korrigieren</button><button id="new">Neues Spiel</button></div>
+  <p class="muted" id="storage-status" role="status"></p>
+</section>
+<section aria-labelledby="quote">
+  <h2 id="quote">Fangquote</h2><strong id="rate" class="rate">–</strong>
+  <div class="stats">
+    <div><strong id="shots">0</strong><span>Schüsse aufs Tor</span></div>
+    <div><strong id="saves">0</strong><span>Gehalten</span></div>
+    <div><strong id="goals">0</strong><span>Gegentore</span></div>
+  </div>
+  <table><thead><tr><th scope="col">Schussart</th><th scope="col">Schüsse</th><th scope="col">Gehalten</th><th scope="col">Quote</th></tr></thead>
+  <tbody id="breakdown"></tbody></table>
+  <p class="muted" style="margin-top:8px">Rebound und Breakaway können für denselben Schuss zählen.</p>
+</section>
+<details><summary>Gespeicherte Spiele</summary><div id="history"></div></details>
+</main>
+<dialog id="new-dialog" aria-labelledby="new-title">
+  <form id="new-form">
+    <h2 id="new-title">Neues Spiel</h2>
+    <p class="muted">Das laufende Spiel wird im Verlauf gespeichert.</p>
+    <label>Spielname (optional)<input id="game-name" maxlength="60" placeholder="z. B. Training oder Gegner"></label>
+    <div class="bottom"><button type="button" id="cancel">Abbrechen</button><button>Spiel starten</button></div>
+  </form>
+</dialog>
+<script>
+'use strict';
+const key = 'ms31-goalie-statistik-v1';
+const makeGame = (name = '') => ({name,startedAt:new Date().toISOString(),shots:[]});
+let state = {current:makeGame(),history:[]};
+let storageWarning = false;
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  if (saved && Array.isArray(saved.current?.shots) && Array.isArray(saved.history)) state = saved;
+} catch { storageWarning = true; }
+
+const get = id => document.getElementById(id);
+const flags = {rebound:false,breakaway:false};
+const categories = [
+  ['Rebound', shot => shot.rebound],
+  ['Breakaway', shot => shot.breakaway],
+  ['Weitere Schüsse', shot => !shot.rebound && !shot.breakaway]
+];
+function totals(shots) {
+  const saves = shots.filter(shot => shot.saved).length;
+  return {shots:shots.length,saves,goals:shots.length - saves};
+}
+function percentage(saves, shots) {
+  return shots ? (100 * saves / shots).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' %' : '–';
+}
+function persist() {
+  try {
+    localStorage.setItem(key,JSON.stringify(state));
+    storageWarning = false;
+  } catch { storageWarning = true; }
+}
+function drawFlags() {
+  document.querySelectorAll('[data-flag]').forEach(button => button.setAttribute('aria-pressed',String(flags[button.dataset.flag])));
+}
+function drawHistory() {
+  const history = get('history');
+  history.replaceChildren();
+  if (!state.history.length) {
+    history.textContent = 'Noch keine abgeschlossenen Spiele.';
+    return;
+  }
+  for (const game of state.history.slice().reverse()) {
+    const row = document.createElement('article');
+    row.className = 'history-item';
+    const title = document.createElement('strong');
+    title.textContent = game.name || new Date(game.startedAt).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'});
+    const line = document.createElement('p');
+    const t = totals(game.shots);
+    line.textContent = t.saves + '/' + t.shots + ' gehalten · ' + t.goals + ' Gegentore · ' + percentage(t.saves,t.shots);
+    const split = document.createElement('p');
+    split.className = 'muted';
+    split.textContent = categories.slice(0,2).map(([label,filter]) => {
+      const t = totals(game.shots.filter(filter));
+      return label + ' ' + t.saves + '/' + t.shots;
+    }).join(' · ');
+    row.append(title,line,split);
+    history.append(row);
+  }
+}
+function render() {
+  const game = state.current;
+  const t = totals(game.shots);
+  get('match-title').textContent = game.name || 'Laufendes Spiel';
+  get('rate').textContent = percentage(t.saves,t.shots);
+  for (const field of ['shots','saves','goals']) get(field).textContent = t[field];
+  get('undo').disabled = t.shots === 0;
+  get('storage-status').textContent = storageWarning ? 'Lokales Speichern ist hier nicht verfügbar.' : 'Auf diesem Gerät gespeichert';
+  const breakdown = categories.map(([label,filter]) => {
+    const row = document.createElement('tr');
+    const t = totals(game.shots.filter(filter));
+    [label,t.shots,t.saves,percentage(t.saves,t.shots)].forEach((value,i) => {
+      const cell = document.createElement(i ? 'td' : 'th');
+      if (!i) cell.scope = 'row';
+      cell.textContent = value;
+      row.append(cell);
+    });
+    return row;
+  });
+  get('breakdown').replaceChildren(...breakdown);
+  drawFlags();
+}
+function resetFlags() { flags.rebound = flags.breakaway = false; }
+function record(saved) {
+  const labels = categories.slice(0,2).filter(([,filter]) => filter(flags)).map(([label]) => label);
+  state.current.shots.push({saved,...flags});
+  resetFlags();
+  persist();
+  render();
+  get('feedback').textContent = (saved ? 'Gehalten' : 'Gegentor') + (labels.length ? ' · ' + labels.join(' · ') : '');
+}
+document.querySelectorAll('[data-flag]').forEach(button => button.addEventListener('click',() => {
+  const flag = button.dataset.flag;
+  flags[flag] = !flags[flag];
+  drawFlags();
+}));
+get('save').onclick = () => record(true);
+get('goal').onclick = () => record(false);
+get('undo').onclick = () => {
+  const shot = state.current.shots.pop();
+  if (!shot) return;
+  flags.rebound = shot.rebound;
+  flags.breakaway = shot.breakaway;
+  persist();
+  render();
+  get('feedback').textContent = 'Letzter Schuss rückgängig gemacht';
+};
+const dialog = get('new-dialog');
+get('new').onclick = () => { get('game-name').value = ''; dialog.showModal(); };
+get('cancel').onclick = () => dialog.close();
+get('new-form').onsubmit = event => {
+  event.preventDefault();
+  if (state.current.shots.length) state.history.push(state.current);
+  state.current = makeGame(get('game-name').value.trim());
+  resetFlags();
+  persist();
+  render();
+  drawHistory();
+  dialog.close();
+  get('feedback').textContent = 'Neues Spiel bereit';
+};
+persist();
+render();
+drawHistory();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
