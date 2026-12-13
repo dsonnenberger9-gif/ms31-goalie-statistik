@@ -1,5 +1,5 @@
 const prefix = 'ms31-goalie-statistik:';
-const cacheName = prefix + '1.2';
+const cacheName = prefix + '1.3';
 const assets = ['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const offlinePaths = new Set(assets.map(path => new URL(path,self.registration.scope).pathname));
 

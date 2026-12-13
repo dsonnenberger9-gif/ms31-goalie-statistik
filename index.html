@@ -39,6 +39,11 @@ details{grid-column:1/-1}summary{cursor:pointer;font-weight:700;min-height:34px}
 .marker-list{margin:0;padding-left:1.55em;font-variant-numeric:tabular-nums}
 .markers[hidden]{display:none}
 .markers h3{margin:2px 0;font-size:.95rem}
+#marker-panel{padding:8px 10px;background:#141f2b}
+#marker-panel[hidden]{display:none}
+#marker-panel summary{min-height:44px;padding-block:10px}
+#marker-panel .markers{max-height:14rem;overflow:auto;overscroll-behavior:contain}
+#undo-highlight{justify-self:start;margin-top:8px}
 dialog{max-width:min(420px,calc(100% - 30px));border:1px solid #53718b;background:#192534;color:#fff;border-radius:14px;padding:16px}dialog::backdrop{background:#0009}
 dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input{width:100%}
 @media(max-width:650px){main{grid-template-columns:1fr}}
@@ -66,7 +71,11 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
     </div>
     <p class="muted">Clip-Zeit gleichzeitig mit der Aufnahme am iPhone starten.</p>
     <p id="highlight-feedback" class="message" role="status"></p>
-    <div id="current-markers" class="markers" hidden></div>
+    <details id="marker-panel" hidden>
+      <summary id="marker-summary">Zeitmarken</summary>
+      <div id="current-markers" class="markers"></div>
+      <button id="undo-highlight" type="button">Letztes Highlight korrigieren</button>
+    </details>
   </div>
   <p class="muted" id="storage-status" role="status"></p>
 </section>
@@ -83,7 +92,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 </section>
 <details id="history-panel"><summary>Gespeicherte Spiele</summary><div id="history"></div></details>
 </main>
-<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.2 <span id="offline-status" role="status"></span></footer>
+<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.3 <span id="offline-status" role="status"></span></footer>
 <dialog id="new-dialog" aria-labelledby="new-title">
   <form id="new-form">
     <h2 id="new-title">Neues Spiel</h2>
@@ -142,6 +151,8 @@ const percentageFormat = new Intl.NumberFormat('de-DE',{minimumFractionDigits:1,
 const dateFormat = new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'});
 const clipTimeFormat = new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const clipsOf = game => game.clips ?? [];
+const lastMarkedClip = game => clipsOf(game).findLast(clip => clip.marks.length);
+const markerCount = game => clipsOf(game).reduce((count,clip) => count + clip.marks.length,0);
 function activeClip() {
   const clip = clipsOf(state.current).at(-1);
   return clip?.endedAt === null ? clip : null;
@@ -182,7 +193,12 @@ function drawVideoTools() {
   get('clip-toggle').textContent = clip ? 'Clip-Zeit stoppen' : 'Clip-Zeit starten';
   get('mark-highlight').disabled = !clip;
   drawClipClock();
-  drawMarkers(get('current-markers'),state.current);
+  const count = markerCount(state.current);
+  const markerPanel = get('marker-panel');
+  markerPanel.hidden = count === 0;
+  if (!count) markerPanel.open = false;
+  get('marker-summary').textContent = 'Zeitmarken (' + count + ')';
+  if (markerPanel.open) drawMarkers(get('current-markers'),state.current);
 }
 function stopClip(clip,now) {
   clip.endedAt = Math.max(clip.startedAt,now);
@@ -356,11 +372,37 @@ get('mark-highlight').onclick = () => {
       return;
     }
     const seconds = elapsedSeconds(clip,tappedAt);
+    if (clip.marks.includes(seconds)) {
+      get('highlight-feedback').textContent = 'Schon markiert · ' + timestamp(seconds);
+      return;
+    }
     clip.marks.push(seconds);
+    clip.marks.sort((a,b) => a-b);
     persist();
     render();
     drawVideoTools();
     get('highlight-feedback').textContent = 'Highlight markiert · ' + timestamp(seconds);
+  });
+};
+get('marker-panel').addEventListener('toggle',event => {
+  if (event.currentTarget.open) drawMarkers(get('current-markers'),state.current);
+});
+get('undo-highlight').onclick = () => {
+  const shown = lastMarkedClip(state.current);
+  if (!shown) return;
+  const seconds = shown.marks.at(-1);
+  return withCurrentGame(() => {
+    const clip = lastMarkedClip(state.current);
+    if (clip?.startedAt !== shown.startedAt || clip.marks.at(-1) !== seconds) {
+      drawVideoTools();
+      get('highlight-feedback').textContent = 'Zeitmarken wurden in einem anderen Fenster geändert.';
+      return;
+    }
+    clip.marks.pop();
+    persist();
+    render();
+    drawVideoTools();
+    get('highlight-feedback').textContent = 'Highlight entfernt · ' + timestamp(seconds);
   });
 };
 const dialog = get('new-dialog');
@@ -401,7 +443,10 @@ window.addEventListener('storage',event => {
 });
 render();
 drawVideoTools();
-setInterval(() => { if (!document.hidden && activeClip()) drawClipClock(); },250);
+setInterval(() => { if (!document.hidden && activeClip()) drawClipClock(); },500);
+document.addEventListener('visibilitychange',() => {
+  if (!document.hidden) drawClipClock();
+});
 
 if (location.protocol !== 'file:' && 'serviceWorker' in navigator) {
   const workers = navigator.serviceWorker;
