@@ -30,7 +30,7 @@ button{font-weight:750;cursor:pointer;touch-action:manipulation}button:disabled{
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #ffe394;outline-offset:3px}
 .toggle[aria-pressed=true]{color:#ffe394;background:#3d3422;border-color:#ffe394}
 .actions button{min-height:clamp(80px,18vw,138px);font-size:clamp(1.2rem,4vw,2rem)}
-#save{background:#14513b;border-color:#74d7ad}#goal{background:#672b3c;border-color:#ff8c9d}
+#save{background:#14513b;border-color:#74d7ad}#goal{background:#672b3c;border-color:#ff8c9d}#breakaway-goal{min-height:54px;background:#472b42;border-color:#db92ba}
 .message{min-height:1.5em;color:#d6e0ed}.muted{color:#b6c8db;font-size:.88rem}
 .rate{display:block;font-size:clamp(2.5rem,9vw,4.5rem);line-height:1.1;font-weight:900;letter-spacing:-.05em;color:#9be7ce;font-variant-numeric:tabular-nums}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}.stats div{padding:7px 3px;text-align:center;background:#101b28;border-radius:8px}
@@ -69,21 +69,20 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 <main>
 <section class="capture" aria-label="Schusserfassung">
   <h2 id="match-title">Laufendes Spiel</h2>
-  <div class="flags" role="group" aria-label="Schussart für den nächsten Schuss" aria-describedby="next-shot">
-    <button class="toggle" data-flag="rebound" aria-pressed="false">Rebound</button>
-    <button class="toggle" data-flag="breakaway" aria-pressed="false">Breakaway</button>
+  <div>
+    <button id="next-rebound" type="button" class="toggle" aria-pressed="false" aria-describedby="next-shot">Rebound</button>
   </div>
-  <p id="next-shot" class="muted" role="status">Für den nächsten Schuss optional Rebound oder Breakaway wählen.</p>
+  <p id="next-shot" class="muted" role="status">Rebound für den nächsten Schuss vormerken.</p>
   <div class="actions">
     <button id="save">✓ Gehalten<span id="save-kind" class="shot-kind" aria-hidden="true"></span></button>
     <button id="goal">✕ Tor<span id="goal-kind" class="shot-kind" aria-hidden="true"></span></button>
   </div>
+  <button id="breakaway-goal" type="button">Breakaway-Tor</button>
   <p id="feedback" class="message" role="status">Bereit</p>
   <div id="last-shot-tools" role="group" aria-labelledby="last-shot-label" hidden>
     <p id="last-shot-label" class="muted"></p>
     <div class="flags">
-      <button type="button" class="toggle" data-last-flag="rebound" aria-label="Rebound zum letzten Schuss" aria-pressed="false">Rebound zuordnen</button>
-      <button type="button" class="toggle" data-last-flag="breakaway" aria-label="Breakaway zum letzten Schuss" aria-pressed="false">Breakaway zuordnen</button>
+      <button id="last-rebound" type="button" class="toggle" aria-label="Rebound zum letzten Schuss" aria-pressed="false">Rebound zuordnen</button>
     </div>
   </div>
   <div class="bottom"><button id="undo">↶ Korrigieren</button><button id="new">Neues Spiel</button></div>
@@ -119,7 +118,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 </section>
 <details id="history-panel"><summary>Gespeicherte Spiele</summary><div id="history"></div></details>
 </main>
-<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.8 <span id="offline-status" role="status"></span></footer>
+<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.9 <span id="offline-status" role="status"></span></footer>
 <dialog id="new-dialog" aria-labelledby="new-title">
   <form id="new-form">
     <h2 id="new-title">Neues Spiel</h2>
@@ -185,7 +184,7 @@ function refreshStorage() {
 }
 refreshStorage();
 const get = id => document.getElementById(id);
-const flags = {rebound:false,breakaway:false};
+let reboundPending = false;
 const percentageFormat = new Intl.NumberFormat('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
 const dateFormat = new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'});
 const clipTimeFormat = new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -366,7 +365,7 @@ async function withCurrentGame(change) {
   const apply = () => {
     refreshStorage();
     if (gameIdentity(state.current) !== gameAtTap) {
-      resetFlags();
+      reboundPending = false;
       render();
       updateHistory();
       drawVideoTools();
@@ -390,13 +389,12 @@ async function withCurrentGame(change) {
 function shotLabels(shot) {
   return categories.slice(0,2).filter(([,filter]) => filter(shot)).map(([label]) => label);
 }
-function drawFlags() {
-  document.querySelectorAll('[data-flag]').forEach(button => button.setAttribute('aria-pressed',String(flags[button.dataset.flag])));
-  const selected = shotLabels(flags);
-  const tagText = selected.join(' + ');
-  get('next-shot').textContent = selected.length
-    ? 'Nächster Schuss: ' + tagText + ' · Jetzt Gehalten oder Tor tippen.'
-    : 'Für den nächsten Schuss optional Rebound oder Breakaway wählen.';
+function drawRebound() {
+  get('next-rebound').setAttribute('aria-pressed',String(reboundPending));
+  get('next-shot').textContent = reboundPending
+    ? 'Nächster Schuss: Rebound'
+    : 'Rebound für den nächsten Schuss vormerken.';
+  const tagText = reboundPending ? 'Rebound' : '';
   get('save-kind').textContent = tagText;
   get('goal-kind').textContent = tagText;
 }
@@ -407,12 +405,9 @@ function drawLastShot() {
   const labels = shotLabels(shot);
   get('last-shot-label').textContent = 'Letzter Schuss · ' + (shot.saved ? 'gehalten' : 'Tor') +
     (labels.length ? ' · ' + labels.join(' + ') : ' · Schussart antippen');
-  document.querySelectorAll('[data-last-flag]').forEach(button => {
-    const active = shot[button.dataset.lastFlag];
-    const label = button.dataset.lastFlag === 'rebound' ? 'Rebound' : 'Breakaway';
-    button.setAttribute('aria-pressed',String(active));
-    button.textContent = active ? '✓ ' + label : label + ' zuordnen';
-  });
+  const button = get('last-rebound');
+  button.setAttribute('aria-pressed',String(shot.rebound));
+  button.textContent = shot.rebound ? '✓ Rebound' : 'Rebound zuordnen';
 }
 function drawHistory() {
   const history = get('history');
@@ -470,34 +465,33 @@ function render() {
     return row;
   });
   get('breakdown').replaceChildren(...breakdown);
-  drawFlags();
+  drawRebound();
   drawLastShot();
 }
-function resetFlags() { flags.rebound = flags.breakaway = false; }
-function record(saved) {
-  const shot = {id:globalThis.crypto?.randomUUID?.(),saved,...flags};
+function record(saved,breakaway = false) {
+  const shot = {id:globalThis.crypto?.randomUUID?.(),saved,rebound:reboundPending,breakaway};
   const labels = shotLabels(shot);
-  resetFlags();
-  drawFlags();
+  reboundPending = false;
+  drawRebound();
   return withCurrentGame(() => {
     state.current.shots.push(shot);
     persist();
     render();
     updateHistory();
-    get('feedback').textContent = (saved ? 'Gehalten' : 'Gegentor') + (labels.length ? ' · ' + labels.join(' · ') : '');
+    get('feedback').textContent = breakaway
+      ? 'Breakaway-Tor' + (shot.rebound ? ' · Rebound' : '')
+      : (saved ? 'Gehalten' : 'Gegentor') + (labels.length ? ' · ' + labels.join(' · ') : '');
   });
 }
-document.querySelectorAll('[data-flag]').forEach(button => button.addEventListener('click',() => {
-  const flag = button.dataset.flag;
-  flags[flag] = !flags[flag];
-  drawFlags();
-}));
-document.querySelectorAll('[data-last-flag]').forEach(button => button.addEventListener('click',() => {
-  const flag = button.dataset.lastFlag;
+get('next-rebound').onclick = () => {
+  reboundPending = !reboundPending;
+  drawRebound();
+};
+get('last-rebound').onclick = () => {
   const original = state.current.shots.at(-1);
   if (!original) return;
   const shotCount = state.current.shots.length;
-  const intended = !original[flag];
+  const intended = !original.rebound;
   return withCurrentGame(() => {
     const latest = state.current.shots.at(-1);
     if (!latest || state.current.shots.length !== shotCount ||
@@ -506,21 +500,20 @@ document.querySelectorAll('[data-last-flag]').forEach(button => button.addEventL
       get('feedback').textContent = 'Letzter Schuss wurde geändert. Prüfe die Zuordnung.';
       return;
     }
-    latest[flag] = intended;
+    latest.rebound = intended;
     persist();
     render();
     updateHistory();
-    const label = flag === 'rebound' ? 'Rebound' : 'Breakaway';
-    get('feedback').textContent = intended ? label + ' zugeordnet' : label + ' entfernt';
+    get('feedback').textContent = intended ? 'Rebound zugeordnet' : 'Rebound entfernt';
   });
-}));
+};
 get('save').onclick = () => record(true);
 get('goal').onclick = () => record(false);
+get('breakaway-goal').onclick = () => record(false,true);
 get('undo').onclick = () => withCurrentGame(() => {
   const shot = state.current.shots.pop();
   if (!shot) return;
-  flags.rebound = shot.rebound;
-  flags.breakaway = shot.breakaway;
+  reboundPending = shot.rebound;
   persist();
   render();
   get('feedback').textContent = 'Letzter Schuss rückgängig gemacht';
@@ -601,7 +594,7 @@ get('new-form').onsubmit = event => {
     if (clip) stopClip(clip,Date.now());
     if (state.current.shots.length || clipsOf(state.current).some(video => video.marks.length)) state.history.push(state.current);
     state.current = makeGame(name);
-    resetFlags();
+    reboundPending = false;
     persist();
     render();
     updateHistory();
@@ -616,7 +609,7 @@ window.addEventListener('storage',event => {
   const previous = gameIdentity(state.current);
   refreshStorage();
   if (gameIdentity(state.current) !== previous) {
-    resetFlags();
+    reboundPending = false;
     if (dialog.open) dialog.close();
     get('feedback').textContent = 'Spiel in einem anderen Fenster gewechselt';
     get('highlight-feedback').textContent = '';
