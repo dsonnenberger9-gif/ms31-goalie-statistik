@@ -15,23 +15,42 @@ button:focus-visible,a:focus-visible{outline:3px solid #ffe394;outline-offset:3p
 #open-camera{background:#14513b;border-color:#74d7ad;min-height:64px;width:100%;font-size:1.2rem}
 #video-tools:not([hidden]){display:grid;gap:10px;margin-top:18px;padding:14px;background:#192534;border:1px solid #3b5064;border-radius:14px}
 video{width:100%;max-height:42vh}a.save{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
-#camera-status:empty{display:none}
+#camera-status:empty,#clip-info:empty{display:none}
+details{margin:12px 0}
+summary{cursor:pointer;padding:8px 0;color:#b4e8ff}
+dialog{max-width:min(420px,calc(100% - 34px));border:1px solid #53718b;border-radius:14px;padding:16px;background:#192534;color:#f5f8fc}
+dialog::backdrop{background:#0009}
+dialog form{display:flex;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body>
 <main>
-<a href="./">← Goalie-Statistik</a>
+<a id="back-to-stats" href="./">← Goalie-Statistik</a>
 <h1>iPhone-Kamera</h1>
 <p>Öffne diese Seite auf dem iPhone, mit dem du filmst. Das iPad kann währenddessen die Highlights markieren.</p>
 <button id="open-camera" type="button">Kamera öffnen</button>
 <input id="capture" type="file" accept="video/*" capture="environment" hidden>
 <section id="video-tools" aria-label="Aufgenommenes Video" hidden>
   <video id="preview" controls playsinline preload="metadata"></video>
+  <p id="clip-info" role="status"></p>
   <button id="share-video" type="button" hidden>Video teilen oder sichern</button>
   <a id="download-video" class="save">Videodatei sichern</a>
-  <p>Sichere den Clip, bevor du diese Seite verlässt oder einen neuen Clip öffnest.</p>
+  <p>Kontrolliere nach dem Sichern kurz, ob der Clip in „Dateien“ oder „Fotos“ angekommen ist.</p>
 </section>
 <p id="camera-status" role="status"></p>
+<details>
+  <summary>Einstellungen für Eishockey</summary>
+  <p>Für planbare Einstellungen nutze die iPhone-App „Kamera“. Wähle im Videomodus 4K bei 60 Bildern/s, wenn die Halle hell genug ist. Prüfe bei wenig Licht auch 30 Bilder/s. Die Aufnahme über diese Webseite übernimmt den vom iPhone angebotenen Videodialog.</p>
+  <a href="https://support.apple.com/de-de/guide/iphone/-iph61f49e4bb/ios">Videoeinstellungen bei Apple</a>
+</details>
+<dialog id="replace-clip" aria-labelledby="keep-title">
+  <h2 id="keep-title">Clip schon gesichert?</h2>
+  <p>Die Vorschau ist nur auf dieser Seite verfügbar. Kontrolliere den Clip vorher in „Dateien“ oder „Fotos“.</p>
+  <form method="dialog">
+    <button>Zurück zum Clip</button>
+    <button id="leave-clip" type="button">Fortfahren</button>
+  </form>
+</dialog>
 </main>
 <script>
 'use strict';
@@ -39,32 +58,96 @@ const byId = id => document.getElementById(id);
 const input = byId('capture');
 const share = byId('share-video');
 const videoStatus = byId('camera-status');
+const preview = byId('preview');
+const clipInfo = byId('clip-info');
+const replaceDialog = byId('replace-clip');
 let clip = null;
 let clipUrl = '';
+let nextAction;
+const videoTypes = {
+  'video/quicktime':'mov', 'video/mp4':'mp4', 'video/x-m4v':'m4v',
+  'video/webm':'webm', 'video/3gpp':'3gp'
+};
+const sizeFormat = new Intl.NumberFormat('de-DE',{maximumFractionDigits:1});
 
-byId('open-camera').onclick = () => input.click();
+function openPicker() { input.click(); }
+
+function beforeReplacing(action) {
+  if (!clip) {
+    action();
+    return;
+  }
+  nextAction = action;
+  if (!replaceDialog.open) replaceDialog.showModal();
+}
+byId('open-camera').onclick = () => beforeReplacing(openPicker);
+byId('back-to-stats').onclick = event => {
+  if (!clip) return;
+  event.preventDefault();
+  beforeReplacing(() => location.assign('./'));
+};
+byId('leave-clip').onclick = () => {
+  const action = nextAction;
+  replaceDialog.close();
+  action?.();
+};
+replaceDialog.addEventListener('close',() => { nextAction = null; });
+
+function cameraFilename(extension) {
+  const date = new Date();
+  const two = value => String(value).padStart(2,'0');
+  return 'MS31-' + date.getFullYear() + '-' + two(date.getMonth()+1) + '-' + two(date.getDate()) +
+    '-' + two(date.getHours()) + two(date.getMinutes()) + two(date.getSeconds()) + '.' + extension;
+}
+function showClipInfo() {
+  if (!clip) return;
+  const details = [];
+  if (preview.videoWidth && preview.videoHeight) details.push(preview.videoWidth + ' × ' + preview.videoHeight + ' px');
+  if (Number.isFinite(preview.duration) && preview.duration > 0) {
+    const seconds = Math.round(preview.duration);
+    details.push(Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0') + ' Min.');
+  }
+  const mb = clip.size / 1_000_000;
+  details.push(mb < .1 ? sizeFormat.format(clip.size / 1000) + ' kB' : sizeFormat.format(mb) + ' MB');
+  clipInfo.textContent = details.join(' · ');
+}
+preview.onloadedmetadata = showClipInfo;
+preview.onerror = () => {
+  if (clip) videoStatus.textContent = 'Vorschau nicht verfügbar. Du kannst die Originaldatei trotzdem sichern.';
+};
 input.onchange = () => {
   const picked = input.files[0];
+  input.value = '';
   if (!picked) return;
+  const suffix = picked.name.match(/\.(mov|mp4|m4v|webm|3gp)$/i)?.[1]?.toLowerCase();
+  const extension = videoTypes[picked.type] || suffix;
+  if (!picked.size || !extension || (picked.type && !picked.type.startsWith('video/') && picked.type !== 'application/octet-stream')) {
+    videoStatus.textContent = 'Keine gültige Videodatei ausgewählt.';
+    return;
+  }
+  const newClip = new File([picked],cameraFilename(extension),{type:picked.type,lastModified:picked.lastModified});
+  const newUrl = URL.createObjectURL(newClip);
   if (clipUrl) URL.revokeObjectURL(clipUrl);
-  clip = picked;
-  clipUrl = URL.createObjectURL(clip);
-  const preview = byId('preview');
+  clip = newClip;
+  clipUrl = newUrl;
   preview.src = clipUrl;
   const download = byId('download-video');
   download.href = clipUrl;
-  download.download = clip.name || 'MS31-Video.mov';
+  download.download = clip.name;
   share.hidden = typeof navigator.share !== 'function' || navigator.canShare?.({files:[clip]}) !== true;
   byId('video-tools').hidden = false;
+  showClipInfo();
   videoStatus.textContent = 'Clip bereit – jetzt sichern.';
-  input.value = '';
+};
+byId('download-video').onclick = () => {
+  videoStatus.textContent = 'Sichern angefordert. Prüfe den Clip danach in „Dateien“.';
 };
 share.onclick = async () => {
   if (!clip || share.disabled) return;
   share.disabled = true;
   try {
     await navigator.share({files:[clip]});
-    videoStatus.textContent = 'Clip an das Teilen-Menü übergeben.';
+    videoStatus.textContent = 'Prüfe den Clip im ausgewählten Speicherort.';
   } catch (error) {
     if (error?.name !== 'AbortError') videoStatus.textContent = 'Nutze „Videodatei sichern“, um den Clip zu behalten.';
   } finally { share.disabled = false; }
