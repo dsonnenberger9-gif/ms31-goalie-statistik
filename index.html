@@ -43,7 +43,12 @@ details{grid-column:1/-1}summary{cursor:pointer;font-weight:700;min-height:34px}
 #marker-panel[hidden]{display:none}
 #marker-panel summary{min-height:44px;padding-block:10px}
 #marker-panel .markers{max-height:14rem;overflow:auto;overscroll-behavior:contain}
-#undo-highlight{justify-self:start;margin-top:8px}
+#marker-panel .share-actions{margin-top:8px}
+.share-actions{display:flex;flex-wrap:wrap;gap:8px}
+#share-text{width:100%;min-height:10rem;padding:8px;resize:vertical;font:inherit;color:inherit;background:#101b28;border:1px solid #53718b;border-radius:8px}
+#share-dialog form{margin-top:12px}
+#share-dialog .share-actions{margin-top:10px}
+#share-status:empty{display:none}
 dialog{max-width:min(420px,calc(100% - 30px));border:1px solid #53718b;background:#192534;color:#fff;border-radius:14px;padding:16px}dialog::backdrop{background:#0009}
 dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input{width:100%}
 @media(max-width:650px){main{grid-template-columns:1fr}}
@@ -74,7 +79,10 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
     <details id="marker-panel" hidden>
       <summary id="marker-summary">Zeitmarken</summary>
       <div id="current-markers" class="markers"></div>
-      <button id="undo-highlight" type="button">Letztes Highlight korrigieren</button>
+      <div class="share-actions">
+        <button id="share-highlights" type="button">Zeitmarken teilen</button>
+        <button id="undo-highlight" type="button">Letztes Highlight korrigieren</button>
+      </div>
     </details>
   </div>
   <p class="muted" id="storage-status" role="status"></p>
@@ -92,7 +100,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
 </section>
 <details id="history-panel"><summary>Gespeicherte Spiele</summary><div id="history"></div></details>
 </main>
-<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.3 <span id="offline-status" role="status"></span></footer>
+<footer class="muted" style="max-width:980px;margin:auto;padding:0 16px 16px">V1.4 <span id="offline-status" role="status"></span></footer>
 <dialog id="new-dialog" aria-labelledby="new-title">
   <form id="new-form">
     <h2 id="new-title">Neues Spiel</h2>
@@ -100,6 +108,17 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px}dialog input
     <label>Spielname (optional)<input id="game-name" maxlength="60" placeholder="z. B. Training oder Gegner"></label>
     <div class="bottom"><button type="button" id="cancel">Abbrechen</button><button>Spiel starten</button></div>
   </form>
+</dialog>
+<dialog id="share-dialog" aria-labelledby="share-title">
+  <h2 id="share-title">Highlight-Zeitmarken</h2>
+  <p class="muted">Kopiere die Liste oder sichere sie als Textdatei.</p>
+  <textarea id="share-text" aria-label="Zeitmarken-Liste" readonly></textarea>
+  <div class="share-actions">
+    <button id="copy-highlights" type="button">Text kopieren</button>
+    <button id="download-highlights" type="button">Datei sichern</button>
+  </div>
+  <p id="share-status" class="muted" role="status"></p>
+  <form method="dialog"><button>Schließen</button></form>
 </dialog>
 <script>
 'use strict';
@@ -164,6 +183,56 @@ function timestamp(seconds) {
   return two(totalMinutes) + ':' + two(seconds % 60);
 }
 const elapsedSeconds = (clip,now) => Math.max(0,Math.floor((now - clip.startedAt) / 1000));
+const highlightTitle = 'MS31 Highlight-Zeitmarken';
+const highlightFilename = 'MS31-Highlights.txt';
+
+function formatHighlights(game) {
+  const identity = game.name || 'Spiel vom ' + dateFormat.format(new Date(game.startedAt));
+  const blocks = clipsOf(game).flatMap((clip,index) => clip.marks.length
+    ? ['Clip ' + (index + 1) + ' · Start ' + dateFormat.format(clip.startedAt) + '\n' +
+      clip.marks.map(mark => timestamp(mark)).join('\n')]
+    : []);
+  return [highlightTitle,identity,...blocks].join('\n\n') + '\n';
+}
+async function shareHighlights(game) {
+  const text = formatHighlights(game);
+  if (typeof navigator.share === 'function') {
+    try {
+      const file = new File([text],highlightFilename,{type:'text/plain'});
+      const files = [file];
+      await navigator.share(navigator.canShare?.({files}) ? {title:highlightTitle,files} : {title:highlightTitle,text});
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  get('share-text').value = text;
+  get('share-status').textContent = '';
+  get('share-dialog').showModal();
+}
+get('share-highlights').onclick = () => shareHighlights(state.current);
+get('copy-highlights').onclick = async () => {
+  const field = get('share-text');
+  try {
+    await navigator.clipboard.writeText(field.value);
+    get('share-status').textContent = 'Zeitmarken kopiert.';
+  } catch {
+    field.focus();
+    field.select();
+    get('share-status').textContent = 'Zeitmarken sind ausgewählt. Tippe auf „Kopieren“.';
+  }
+};
+get('download-highlights').onclick = () => {
+  const url = URL.createObjectURL(new Blob([get('share-text').value],{type:'text/plain'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = highlightFilename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url),30_000);
+};
+
 function drawClipClock() {
   const clip = activeClip();
   const clock = get('clip-clock');
@@ -285,6 +354,13 @@ function drawHistory() {
     markers.className = 'markers';
     drawMarkers(markers,game);
     row.append(title,line,split,markers);
+    if (!markers.hidden) {
+      const share = document.createElement('button');
+      share.type = 'button';
+      share.textContent = 'Zeitmarken teilen';
+      share.onclick = () => shareHighlights(game);
+      row.append(share);
+    }
     history.append(row);
   }
 }
@@ -452,7 +528,7 @@ if (location.protocol !== 'file:' && 'serviceWorker' in navigator) {
   const workers = navigator.serviceWorker;
   const wasControlled = !!workers.controller;
   workers.addEventListener('controllerchange',() => {
-    if (wasControlled && !dirty && !dialog.open) location.reload();
+    if (wasControlled && !dirty && !document.querySelector('dialog[open]')) location.reload();
   },{once:true});
   workers.register('./sw.js',{updateViaCache:'none'})
     .then(() => workers.ready)
